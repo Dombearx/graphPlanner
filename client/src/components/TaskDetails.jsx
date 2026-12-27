@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Avatar, Icon, STATUS_COLOR, STATUS_LABEL } from './ui.jsx';
+import { TagInput, TagList } from './Tags.jsx';
+import { collectTags } from '../lib/tags.js';
 
 export default function TaskDetails({
   task,
@@ -101,6 +103,16 @@ export default function TaskDetails({
               />
             </div>
             <div className="field">
+              <label htmlFor="td-tags">Tagi</label>
+              <TagInput
+                key={task.id}
+                id="td-tags"
+                tags={task.tags}
+                suggestions={collectTags(plan.nodes)}
+                onChange={(tags) => saveDraft({ tags })}
+              />
+            </div>
+            <div className="field">
               <label htmlFor="td-target">Ile sztuk do wykonania</label>
               <input
                 id="td-target"
@@ -154,6 +166,7 @@ export default function TaskDetails({
           </>
         ) : (
           <>
+            <TagList tags={task.tags} />
             {task.description && (
               <p style={{ marginTop: 0, color: 'var(--text-dim)', whiteSpace: 'pre-wrap' }}>
                 {task.description}

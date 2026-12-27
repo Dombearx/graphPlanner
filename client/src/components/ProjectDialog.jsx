@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { PROJECT_COLORS } from '../../../shared/colors.js';
 import { api } from '../lib/api.js';
 import { Modal } from './ui.jsx';
+import { TagInput } from './Tags.jsx';
 
 /** Tworzenie i edycja projektu. Przy tworzeniu można od razu wkleić listę zadań. */
-export default function ProjectDialog({ plan, onClose, onError }) {
+export default function ProjectDialog({ plan, initialTags = [], knownTags, onClose, onError }) {
   const [form, setForm] = useState({
     name: plan?.name ?? '',
     description: plan?.description ?? '',
     color: plan?.color ?? null,
+    tags: plan?.tags ?? initialTags,
   });
   const [tasks, setTasks] = useState('');
   const [sequential, setSequential] = useState(true);
@@ -80,6 +82,15 @@ export default function ProjectDialog({ plan, onClose, onError }) {
               />
             ))}
           </div>
+        </div>
+        <div className="field">
+          <label htmlFor="pf-tags">Tagi (opcjonalnie)</label>
+          <TagInput
+            id="pf-tags"
+            tags={form.tags}
+            suggestions={knownTags}
+            onChange={(tags) => setForm((f) => ({ ...f, tags }))}
+          />
         </div>
         <div className="field">
           <label htmlFor="pf-desc">Opis (opcjonalnie)</label>

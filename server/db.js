@@ -95,6 +95,12 @@ db.transaction(() => {
     db.exec("ALTER TABLE contributions ADD COLUMN day TEXT NOT NULL DEFAULT ''");
     db.exec('UPDATE contributions SET day = substr(created_at, 1, 10)');
   }
+  // Tagi jako tablica JSON – filtruje je klient, więc osobna tabela nic by nie dała.
+  for (const table of ['plans', 'nodes']) {
+    if (!hasColumn(table, 'tags')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'`);
+    }
+  }
 })();
 
 export const now = () => new Date().toISOString();

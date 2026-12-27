@@ -12,6 +12,7 @@ import { usePlans, useConnection, useLocalSetting } from './lib/hooks.js';
 import { api } from './lib/api.js';
 import { formatDay, todayKey } from './lib/days.js';
 import { ghostRef, useDrag } from './lib/drag.js';
+import { useTagFilter } from './lib/tags.js';
 
 /** Telewizor startuje od razu z grafem – kalendarz nie ma obsługi pilotem. */
 function TvHome({ plans, loading }) {
@@ -44,7 +45,10 @@ export default function App() {
   const [nameDialog, setNameDialog] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [toast, setToast] = useState(null); // { message, error?, undo? }
-  const [projectDialog, setProjectDialog] = useState(null); // { plan? }
+  const [projectDialog, setProjectDialog] = useState(null); // { plan?, tags? }
+  const tagFilter = useTagFilter(plans, useLocalSetting('graphplanner.projectTags', []));
+  // Nowy projekt dostaje wybrane tagi, żeby nie zniknął od razu za filtrem.
+  const newProject = () => setProjectDialog({ tags: tagFilter.active });
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -114,7 +118,8 @@ export default function App() {
             onClose={() => setDrawer(false)}
             onEditName={openNameDialog}
             onDropOnDay={entryActions.add}
-            onNewProject={() => setProjectDialog({})}
+            onNewProject={newProject}
+            tagFilter={tagFilter}
             theme={theme}
             onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           />
@@ -143,7 +148,8 @@ export default function App() {
                   me={person}
                   entryActions={entryActions}
                   onOpenMenu={() => setDrawer(true)}
-                  onNewProject={() => setProjectDialog({})}
+                  onNewProject={newProject}
+                  tagFilter={tagFilter}
                   onError={showError}
                 />
               )
@@ -164,7 +170,8 @@ export default function App() {
                 <div className="content" style={{ display: 'block', overflowY: 'auto' }}>
                   <PlansPage
                     plans={plans}
-                    onNew={() => setProjectDialog({})}
+                    tagFilter={tagFilter}
+                    onNew={newProject}
                     onEdit={(plan) => setProjectDialog({ plan })}
                     onError={showError}
                   />
@@ -211,6 +218,8 @@ export default function App() {
       {projectDialog && (
         <ProjectDialog
           plan={projectDialog.plan}
+          initialTags={projectDialog.tags}
+          knownTags={tagFilter.available}
           onClose={() => setProjectDialog(null)}
           onError={showError}
         />

@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { useToday } from '../lib/hooks.js';
 import { formatRelative, plural, remainingLabel } from '../lib/days.js';
 import { Icon, Modal, ProgressRing } from './ui.jsx';
+import { TagFilter, TagList } from './Tags.jsx';
 
 function PlanCard({ plan, onOpen, onEdit, onDuplicate, onArchive, onDelete }) {
   const s = plan.summary;
@@ -18,6 +19,8 @@ function PlanCard({ plan, onOpen, onEdit, onDuplicate, onArchive, onDelete }) {
         <ProgressRing percent={s.percent} size={62} stroke={7} />
       </div>
 
+      <TagList tags={plan.tags} />
+
       <div className="plan-card-stats">
         <span>{remainingLabel(s)}</span>
         <span>{plural(plan.days_worked, 'dzień pracy', 'dni pracy', 'dni pracy')}</span>
@@ -30,7 +33,7 @@ function PlanCard({ plan, onOpen, onEdit, onDuplicate, onArchive, onDelete }) {
         <button className="btn small primary" onClick={() => onOpen(plan)}>
           Otwórz
         </button>
-        <button className="btn small" onClick={() => onEdit(plan)} title="Zmień nazwę, kolor i opis">
+        <button className="btn small" onClick={() => onEdit(plan)} title="Zmień nazwę, kolor, tagi i opis">
           <Icon name="edit" size={13} /> Edytuj
         </button>
         <span className="spacer" />
@@ -53,12 +56,13 @@ function PlanCard({ plan, onOpen, onEdit, onDuplicate, onArchive, onDelete }) {
   );
 }
 
-export default function PlansPage({ plans, onNew, onEdit, onError }) {
+export default function PlansPage({ plans, tagFilter, onNew, onEdit, onError }) {
   const navigate = useNavigate();
   const [deleting, setDeleting] = useState(null);
 
-  const active = plans.filter((p) => !p.archived);
-  const archived = plans.filter((p) => p.archived);
+  const shown = plans.filter(tagFilter.matches);
+  const active = shown.filter((p) => !p.archived);
+  const archived = shown.filter((p) => p.archived);
 
   const run = async (fn) => {
     try {
@@ -92,7 +96,14 @@ export default function PlansPage({ plans, onNew, onEdit, onError }) {
           <Icon name="plus" size={15} /> Nowy projekt
         </button>
       </header>
-      {active.length === 0 && <p className="empty-note">Nie ma aktywnych projektów.</p>}
+      <TagFilter filter={tagFilter} className="page" />
+      {active.length === 0 && (
+        <p className="empty-note">
+          {tagFilter.active.length > 0
+            ? 'Żaden aktywny projekt nie ma wybranych tagów.'
+            : 'Nie ma aktywnych projektów.'}
+        </p>
+      )}
       {grid(active)}
 
       {archived.length > 0 && (

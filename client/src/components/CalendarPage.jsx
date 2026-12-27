@@ -5,6 +5,7 @@ import { startDrag, useDrag } from '../lib/drag.js';
 import { WEEKDAYS, addDays, addMonths, formatFull, formatMonth, monthDays, plural } from '../lib/days.js';
 import DayPanel from './DayPanel.jsx';
 import { Icon } from './ui.jsx';
+import { TagFilter } from './Tags.jsx';
 
 const CHIP_HEIGHT = 27;
 const CELL_CHROME = 40;
@@ -37,7 +38,7 @@ function Chip({ entry, plan, onToggle, onMove }) {
   );
 }
 
-export default function CalendarPage({ plans, loading, me, entryActions, onOpenMenu, onNewProject, onError }) {
+export default function CalendarPage({ plans: allPlans, tagFilter, loading, me, entryActions, onOpenMenu, onNewProject, onError }) {
   const today = useToday();
   const [params, setParams] = useSearchParams();
   const requested = params.get('d');
@@ -52,6 +53,7 @@ export default function CalendarPage({ plans, loading, me, entryActions, onOpenM
   const to = selected > days.at(-1) ? selected : days.at(-1);
   const { entries, activity } = useEntries({ from, to });
 
+  const plans = useMemo(() => allPlans.filter(tagFilter.matches), [allPlans, tagFilter]);
   const planById = useMemo(() => new Map(plans.map((p) => [p.id, p])), [plans]);
   const byDay = useMemo(() => {
     const map = new Map();
@@ -128,6 +130,7 @@ export default function CalendarPage({ plans, loading, me, entryActions, onOpenM
           </span>
         )}
       </header>
+      <TagFilter filter={tagFilter} className="bar only-phone" />
 
       <div className="content calendar-layout">
         <section className="calendar" aria-label="Kalendarz">
@@ -202,6 +205,12 @@ export default function CalendarPage({ plans, loading, me, entryActions, onOpenM
           entries={byDay.get(selected) || []}
           activity={activity.filter((a) => a.day === selected)}
           plans={plans}
+          hasProjects={allPlans.some((p) => !p.archived)}
+          hiddenByFilter={
+            tagFilter.active.length > 0
+              ? entries.filter((e) => e.day === selected && !planById.has(e.plan_id)).length
+              : 0
+          }
           planById={planById}
           loading={loading}
           me={me}
