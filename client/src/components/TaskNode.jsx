@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { Avatar, Icon } from './ui.jsx';
+import { TagList } from './Tags.jsx';
 
 /**
  * Węzeł zadania na grafie. Wygląd niesie cały stan: kolor obramowania to
@@ -54,6 +55,7 @@ function TaskNode({ data, selected }) {
             )}
           </div>
         )}
+        <TagList tags={task.tags} />
         {!editing && !locked && !isDone && (
           <button
             className="tn-plus"

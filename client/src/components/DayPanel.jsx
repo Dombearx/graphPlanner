@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
-import { formatDay, formatRelative, formatWeekday, remainingLabel } from '../lib/days.js';
+import { formatDay, formatRelative, formatWeekday, plural, remainingLabel } from '../lib/days.js';
 import { Icon } from './ui.jsx';
 
 export function NoteField({ entry, onSave }) {
@@ -99,11 +99,10 @@ function EntryCard({ entry, plan, activity, canTick, onTask, actions }) {
 
 /** Jeden dzień: co było (lub będzie) robione oraz z czego można jeszcze wybrać. */
 export default function DayPanel({
-  day, today, entries, activity, plans, planById, loading, me, entryActions, onNewProject, onError,
+  day, today, entries, activity, plans, hasProjects, hiddenByFilter, planById, loading, me, entryActions, onNewProject, onError,
 }) {
   const used = new Set(entries.map((e) => e.plan_id));
-  const active = plans.filter((p) => !p.archived);
-  const choices = active.filter((p) => !used.has(p.id));
+  const choices = plans.filter((p) => !p.archived && !used.has(p.id));
 
   const changeTask = async (nodeId, amount) => {
     try {
@@ -134,7 +133,13 @@ export default function DayPanel({
         />
       ))}
 
-      {!loading && active.length === 0 && (
+      {hiddenByFilter > 0 && (
+        <p className="empty-note">
+          Filtr tagów ukrywa {plural(hiddenByFilter, 'projekt', 'projekty', 'projektów')} z tego dnia.
+        </p>
+      )}
+
+      {!loading && !hasProjects && (
         <div className="day-empty">
           <p>Zacznij od spisania swoich projektów. Potem przeciągniesz je na dni w kalendarzu.</p>
           <button className="btn primary" onClick={onNewProject}>

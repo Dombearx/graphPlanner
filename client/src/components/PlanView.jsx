@@ -6,9 +6,13 @@ import Journal from './Journal.jsx';
 import ListView from './ListView.jsx';
 import TaskDetails from './TaskDetails.jsx';
 import { Icon, ProgressRing } from './ui.jsx';
+import { TagFilter } from './Tags.jsx';
 import { NODE_HEIGHT } from '../../../shared/layout.js';
 import { api } from '../lib/api.js';
 import { usePlan, useLocalSetting, useMediaQuery } from '../lib/hooks.js';
+import { useTagFilter } from '../lib/tags.js';
+
+const NO_TASKS = [];
 
 export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActions }) {
   const { planId } = useParams();
@@ -20,6 +24,9 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActi
   const [hideCompleted, setHideCompleted] = useLocalSetting('graphplanner.hideCompleted', false);
   const [selectedId, setSelectedId] = useState(null);
   const [focusTitleId, setFocusTitleId] = useState(null);
+  const tagState = useState([]);
+  const setTags = tagState[1];
+  const tagFilter = useTagFilter(plan?.nodes ?? NO_TASKS, tagState);
   const editing = params.get('edit') === '1';
 
   const setEditing = useCallback(
@@ -32,7 +39,10 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActi
     [params, setParams]
   );
 
-  useEffect(() => setSelectedId(null), [planId]);
+  useEffect(() => {
+    setSelectedId(null);
+    setTags([]);
+  }, [planId, setTags]);
   useEffect(() => {
     if (editing && tv) setTv(false);
   }, [editing, tv, setTv]);
@@ -73,22 +83,24 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActi
     (source, target) => call(() => api.createEdge(planId, source, target)),
     [call, planId]
   );
+  // Nowe zadanie dostaje wybrane tagi, żeby nie zniknęło od razu za filtrem.
+  const newTaskTags = tagFilter.active;
   const addTask = useCallback(
     async ({ x, y }) => {
-      const updated = await call(() => api.createNode(planId, { title: 'Nowe zadanie', x, y }));
+      const updated = await call(() => api.createNode(planId, { title: 'Nowe zadanie', x, y, tags: newTaskTags }));
       if (updated?.createdNodeId) {
         setSelectedId(updated.createdNodeId);
         setFocusTitleId(updated.createdNodeId);
       }
     },
-    [call, planId]
+    [call, planId, newTaskTags]
   );
   /** Zadanie z listy nie ma miejsca wskazanego myszą – trafia pod istniejący graf. */
   const addListTask = (title) => {
     const nodes = plan.nodes;
     const x = nodes.length ? Math.min(...nodes.map((n) => n.x)) : 40;
     const y = nodes.length ? Math.max(...nodes.map((n) => n.y)) + NODE_HEIGHT + 56 : 40;
-    return call(() => api.createNode(planId, { title, x, y }));
+    return call(() => api.createNode(planId, { title, x, y, tags: newTaskTags }));
   };
   const updateTask = useCallback((nodeId, patch) => call(() => api.updateNode(nodeId, patch)), [call]);
   const deleteTask = useCallback(
@@ -208,6 +220,7 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActi
           </>
         )}
       </header>
+      <TagFilter filter={tagFilter} className="bar" />
 
       <div className="content">
         <div className="canvas-wrap">
@@ -228,6 +241,7 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActi
             <ReactFlowProvider>
               <GraphCanvas
                 plan={plan}
+                tagFilter={tagFilter}
                 me={me}
                 editing={editing}
                 tv={tv}
@@ -249,10 +263,11 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActi
               />
             </ReactFlowProvider>
           ) : effectiveView === 'journal' ? (
-            <Journal plan={plan} entryActions={entryActions} />
+            <Journal plan={plan} tagFilter={tagFilter} entryActions={entryActions} />
           ) : (
             <ListView
               plan={plan}
+              tagFilter={tagFilter}
               onAddTask={addListTask}
               me={me}
               onChangeCount={changeCount}

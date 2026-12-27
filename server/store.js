@@ -1,6 +1,7 @@
 import { db, now, uid } from './db.js';
 import { autoLayout } from '../shared/layout.js';
 import { isProjectColor, pickColor } from '../shared/colors.js';
+import { cleanTags } from '../shared/tags.js';
 
 /* ---------- helpers ---------- */
 
@@ -9,6 +10,13 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/** Tagi z żądania w postaci zapisywanej do bazy; brak pola zostawia obecne. */
+function tagsColumn(value, current = '[]') {
+  if (value === undefined) return current;
+  if (!Array.isArray(value)) throw new ApiError(400, 'Tagi muszą być listą');
+  return JSON.stringify(cleanTags(value));
 }
 
 const isDone = (node) => node.done_count >= node.target_count;
@@ -114,9 +122,11 @@ export function getPlan(planId) {
   return {
     ...plan,
     archived: !!plan.archived,
+    tags: JSON.parse(plan.tags),
     summary: summarize(nodes, statuses),
     nodes: nodes.map((n) => ({
       ...n,
+      tags: JSON.parse(n.tags),
       status: statuses.get(n.id).status,
       blockedBy: statuses.get(n.id).blockedBy,
       assignees: assignments.get(n.id) || [],
@@ -153,6 +163,7 @@ export function listPlans() {
     return {
       ...plan,
       archived: !!plan.archived,
+      tags: JSON.parse(plan.tags),
       summary: summarize(nodes, statuses),
       next: nextTasks(nodes, statuses),
     };
@@ -164,13 +175,13 @@ export function listPlans() {
 const touchPlan = (planId) =>
   db.prepare('UPDATE plans SET updated_at = ? WHERE id = ?').run(now(), planId);
 
-const insertPlan = ({ name, description, color }) => {
+const insertPlan = ({ name, description, color, tags }) => {
   const id = uid();
   const ts = now();
   const used = db.prepare('SELECT color FROM plans').all().map((p) => p.color);
   db.prepare(
-    'INSERT INTO plans (id, name, description, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, name, description, isProjectColor(color) ? color : pickColor(used), ts, ts);
+    'INSERT INTO plans (id, name, description, color, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, name, description, isProjectColor(color) ? color : pickColor(used), tagsColumn(tags), ts, ts);
   return id;
 };
 
@@ -179,10 +190,10 @@ const insertPlan = ({ name, description, color }) => {
  * Przy `sequential` każde zadanie czeka na poprzednie.
  */
 export const createPlan = db.transaction(
-  ({ name, description = '', color, tasks = [], sequential = false }) => {
+  ({ name, description = '', color, tags, tasks = [], sequential = false }) => {
     const clean = String(name || '').trim();
     if (!clean) throw new ApiError(400, 'Nazwa projektu jest wymagana');
-    const id = insertPlan({ name: clean, description: String(description || ''), color });
+    const id = insertPlan({ name: clean, description: String(description || ''), color, tags });
 
     const titles = (Array.isArray(tasks) ? tasks : [])
       .map((t) => String(t).trim())
@@ -209,8 +220,8 @@ export function updatePlan(planId, patch) {
   const color = isProjectColor(patch.color) ? patch.color : plan.color;
   const archivedAt = archived ? plan.archived_at || now() : null;
   db.prepare(
-    'UPDATE plans SET name = ?, description = ?, color = ?, archived = ?, archived_at = ?, updated_at = ? WHERE id = ?'
-  ).run(name, description, color, archived, archivedAt, now(), planId);
+    'UPDATE plans SET name = ?, description = ?, color = ?, tags = ?, archived = ?, archived_at = ?, updated_at = ? WHERE id = ?'
+  ).run(name, description, color, tagsColumn(patch.tags, plan.tags), archived, archivedAt, now(), planId);
   return getPlan(planId);
 }
 
@@ -225,17 +236,18 @@ export const duplicatePlan = db.transaction((planId, newName) => {
   const id = insertPlan({
     name: newName || `${source.name} (kopia)`,
     description: source.description,
+    tags: source.tags,
   });
 
   const idMap = new Map();
   const insertNode = db.prepare(
-    `INSERT INTO nodes (id, plan_id, title, description, target_count, done_count, x, y, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`
+    `INSERT INTO nodes (id, plan_id, title, description, target_count, done_count, x, y, tags, created_at)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
   );
   for (const n of source.nodes) {
     const newId = uid();
     idMap.set(n.id, newId);
-    insertNode.run(newId, id, n.title, n.description, n.target_count, n.x, n.y, ts);
+    insertNode.run(newId, id, n.title, n.description, n.target_count, n.x, n.y, tagsColumn(n.tags), ts);
   }
   const insertEdge = db.prepare(
     'INSERT INTO edges (id, plan_id, source_id, target_id) VALUES (?, ?, ?, ?)'
@@ -272,8 +284,8 @@ export function createNode(planId, body) {
   const title = String(body.title || '').trim() || 'Nowe zadanie';
   const id = uid();
   db.prepare(
-    `INSERT INTO nodes (id, plan_id, title, description, target_count, done_count, x, y, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`
+    `INSERT INTO nodes (id, plan_id, title, description, target_count, done_count, x, y, tags, created_at)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
   ).run(
     id,
     planId,
@@ -282,6 +294,7 @@ export function createNode(planId, body) {
     normalizeTarget(body.target_count),
     Number(body.x) || 0,
     Number(body.y) || 0,
+    tagsColumn(body.tags),
     now()
   );
   touchPlan(planId);
@@ -301,8 +314,8 @@ export function updateNode(nodeId, patch) {
   const completedAt = doneCount >= target ? node.completed_at || now() : null;
   db.prepare(
     `UPDATE nodes SET title = ?, description = ?, target_count = ?, done_count = ?,
-     x = ?, y = ?, completed_at = ? WHERE id = ?`
-  ).run(title, description, target, doneCount, x, y, completedAt, nodeId);
+     x = ?, y = ?, tags = ?, completed_at = ? WHERE id = ?`
+  ).run(title, description, target, doneCount, x, y, tagsColumn(patch.tags, node.tags), completedAt, nodeId);
   touchPlan(node.plan_id);
   return getPlan(node.plan_id);
 }

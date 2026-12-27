@@ -5,12 +5,16 @@ import { NoteField } from './DayPanel.jsx';
 import { Icon } from './ui.jsx';
 
 /** Historia projektu dzień po dniu: notatki i odhaczone zadania. */
-export default function Journal({ plan, entryActions }) {
+export default function Journal({ plan, tagFilter, entryActions }) {
   const today = useToday();
-  const { entries, activity, loading } = useEntries({ plan: plan.id });
+  const { entries, activity: allActivity, loading } = useEntries({ plan: plan.id });
+  const filtering = tagFilter.active.length > 0;
+  const shownTasks = new Set(plan.nodes.filter(tagFilter.matches).map((n) => n.id));
+  const activity = allActivity.filter((a) => shownTasks.has(a.node_id));
 
   const entryByDay = new Map(entries.map((e) => [e.day, e]));
-  const days = [...new Set([...entries, ...activity].map((x) => x.day))].sort().reverse();
+  // Tagi mają zadania, nie dni – przy filtrze zostają dni, w których któreś z nich zrobiono.
+  const days = [...new Set([...(filtering ? [] : entries), ...activity].map((x) => x.day))].sort().reverse();
 
   if (loading) return null;
   return (
@@ -22,7 +26,9 @@ export default function Journal({ plan, entryActions }) {
       )}
       {days.length === 0 && (
         <p className="empty-note">
-          Tu pojawi się historia pracy: dni z kalendarza, notatki i odhaczone zadania.
+          {filtering
+            ? 'Nie zrobiono jeszcze żadnego zadania z wybranymi tagami.'
+            : 'Tu pojawi się historia pracy: dni z kalendarza, notatki i odhaczone zadania.'}
         </p>
       )}
       <ol>

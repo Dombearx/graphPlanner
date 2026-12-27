@@ -4,6 +4,7 @@ import { useToday } from '../lib/hooks.js';
 import { startDrag } from '../lib/drag.js';
 import { formatRelative, remainingLabel } from '../lib/days.js';
 import { Avatar, Icon } from './ui.jsx';
+import { TagFilter } from './Tags.jsx';
 
 function PlanRow({ plan, today, onNavigate, onDropOnDay }) {
   const pct = plan.summary.percent;
@@ -37,11 +38,12 @@ function PlanRow({ plan, today, onNavigate, onDropOnDay }) {
   );
 }
 
-export default function Sidebar({ plans, me, open, onClose, onEditName, theme, onToggleTheme, onDropOnDay, onNewProject }) {
+export default function Sidebar({ plans, tagFilter, me, open, onClose, onEditName, theme, onToggleTheme, onDropOnDay, onNewProject }) {
   const today = useToday();
   const [showArchive, setShowArchive] = useState(false);
-  const active = plans.filter((p) => !p.archived);
-  const archived = plans.filter((p) => p.archived);
+  const shown = plans.filter(tagFilter.matches);
+  const active = shown.filter((p) => !p.archived);
+  const archived = shown.filter((p) => p.archived);
 
   return (
     <aside className={`sidebar ${open ? 'open' : ''}`}>
@@ -72,7 +74,14 @@ export default function Sidebar({ plans, me, open, onClose, onEditName, theme, o
             <Icon name="plus" size={16} />
           </button>
         </div>
-        {active.length === 0 && <p className="empty-note">Nie ma jeszcze żadnych projektów.</p>}
+        <TagFilter filter={tagFilter} />
+        {active.length === 0 && (
+          <p className="empty-note">
+            {tagFilter.active.length > 0
+              ? 'Żaden aktywny projekt nie ma wybranych tagów.'
+              : 'Nie ma jeszcze żadnych projektów.'}
+          </p>
+        )}
         {active.map((plan) => (
           <PlanRow key={plan.id} plan={plan} today={today} onNavigate={onClose} onDropOnDay={onDropOnDay} />
         ))}

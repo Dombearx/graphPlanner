@@ -21,6 +21,16 @@ wszystkich, którzy otworzą aplikację.
 - **Dziennik** w projekcie zbiera całą historię: dni, notatki i zrobione zadania.
 - **Nowy projekt** przyjmuje od razu listę zadań, po jednym w linii, i układa z niej graf.
 
+## Tagi
+
+- **Projekty** taguje się w oknie projektu („Edytuj” na liście projektów), a **zadania**
+  w panelu szczegółów w trybie edycji grafu. Enter lub przecinek dodaje tag.
+- **Filtr projektów** jest wspólny dla panelu bocznego, kalendarza, panelu dnia i listy
+  projektów; przeglądarka go pamięta.
+- **Filtr zadań** pod nagłówkiem projektu działa na graf (także w trybie TV), listę i dziennik.
+- Przy kilku wybranych tagach widać wszystko, co ma **choć jeden** z nich. Nowe projekty
+  i zadania dostają wybrane tagi od razu.
+
 ## Co jeszcze potrafi
 
 - **Graf na cały ekran** – dowolne przybliżanie, przesuwanie, minimapa.

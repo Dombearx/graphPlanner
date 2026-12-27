@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Avatar, Icon } from './ui.jsx';
+import { TagList } from './Tags.jsx';
 
 const GROUPS = [
   { key: 'ready', label: 'Możesz zrobić teraz', match: (t) => t.status === 'available' || t.status === 'in_progress' },
@@ -11,7 +12,7 @@ const GROUPS = [
  * Widok listy – szybka odpowiedź na pytanie „co mogę teraz wykonać”.
  * Domyślny na telefonie, dostępny też na desktopie.
  */
-export default function ListView({ plan, me, onChangeCount, onAssign, onSelect, onAddTask }) {
+export default function ListView({ plan, tagFilter, me, onChangeCount, onAssign, onSelect, onAddTask }) {
   const [title, setTitle] = useState('');
   const [openDone, setOpenDone] = useState(false);
 
@@ -37,7 +38,7 @@ export default function ListView({ plan, me, onChangeCount, onAssign, onSelect, 
         </button>
       </form>
       {GROUPS.map((group) => {
-        const tasks = plan.nodes.filter(group.match);
+        const tasks = plan.nodes.filter((t) => group.match(t) && tagFilter.matches(t));
         if (tasks.length === 0) return null;
         const collapsed = group.collapsible && !openDone;
         return (
@@ -67,6 +68,7 @@ export default function ListView({ plan, me, onChangeCount, onAssign, onSelect, 
                   <article className={`task-card ${task.status}`} key={task.id}>
                     <h4>{task.title}</h4>
                     {task.description && <p className="desc">{task.description}</p>}
+                    <TagList tags={task.tags} />
                     {task.target_count > 1 && (
                       <div className="tn-progress" style={{ marginTop: 9 }}>
                         <span style={{ width: `${Math.round((task.done_count / task.target_count) * 100)}%` }} />

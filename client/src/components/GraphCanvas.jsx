@@ -60,6 +60,7 @@ const fitOptions = (tv) => ({ padding: 0.16, duration: 400, maxZoom: tv ? 1.5 : 
 
 export default function GraphCanvas({
   plan,
+  tagFilter,
   me,
   editing,
   hideCompleted,
@@ -88,8 +89,8 @@ export default function GraphCanvas({
   selectedRef.current = selectedId;
 
   const visibleTasks = useMemo(
-    () => plan.nodes.filter((n) => !(hideCompleted && n.status === 'done')),
-    [plan.nodes, hideCompleted]
+    () => plan.nodes.filter((n) => !(hideCompleted && n.status === 'done') && tagFilter.matches(n)),
+    [plan.nodes, hideCompleted, tagFilter]
   );
 
   useEffect(() => {
@@ -141,6 +142,17 @@ export default function GraphCanvas({
     const t = setTimeout(() => flow.fitView(fitOptions(tv)), 220);
     return () => clearTimeout(t);
   }, [tv, flow]);
+
+  // Po zmianie filtra zostają zadania z różnych stron grafu – bez dopasowania
+  // widok mógłby pokazywać pusty kawałek płótna.
+  const tagKey = tagFilter.active.join(',');
+  const fittedTags = useRef(tagKey);
+  useEffect(() => {
+    if (fittedTags.current === tagKey) return undefined;
+    fittedTags.current = tagKey;
+    const t = setTimeout(() => flow.fitView(fitOptions(tv)), 120);
+    return () => clearTimeout(t);
+  }, [tagKey, flow, tv]);
 
   const handleDragStop = useCallback(() => {
     dragging.current = false;
