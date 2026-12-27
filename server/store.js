@@ -1,4 +1,6 @@
 import { db, now, uid } from './db.js';
+import { autoLayout } from '../shared/layout.js';
+import { isProjectColor, pickColor } from '../shared/colors.js';
 
 /* ---------- helpers ---------- */
 
@@ -42,7 +44,7 @@ export function computeStatuses(nodes, edges, assignments = new Map()) {
 
 /* ---------- odczyt ---------- */
 
-const selectNodes = db.prepare('SELECT * FROM nodes WHERE plan_id = ? ORDER BY created_at');
+const selectNodes = db.prepare('SELECT * FROM nodes WHERE plan_id = ? ORDER BY created_at, rowid');
 const selectEdges = db.prepare('SELECT * FROM edges WHERE plan_id = ?');
 const selectPlan = db.prepare('SELECT * FROM plans WHERE id = ?');
 
@@ -102,7 +104,7 @@ function summarize(nodes, statuses) {
 
 export function getPlan(planId) {
   const plan = selectPlan.get(planId);
-  if (!plan) throw new ApiError(404, 'Nie znaleziono planu');
+  if (!plan) throw new ApiError(404, 'Nie znaleziono projektu');
   const nodes = selectNodes.all(planId);
   const edges = selectEdges.all(planId);
   const assignments = assignmentsFor(planId);
@@ -124,14 +126,36 @@ export function getPlan(planId) {
   };
 }
 
+const NEXT_TASKS = 3;
+
+/** Zadania, za które można się zabrać od razu – zaczęte na początku. */
+function nextTasks(nodes, statuses) {
+  const of = (status) => nodes.filter((n) => statuses.get(n.id).status === status);
+  return [...of('in_progress'), ...of('available')]
+    .slice(0, NEXT_TASKS)
+    .map(({ id, title, done_count, target_count }) => ({ id, title, done_count, target_count }));
+}
+
 export function listPlans() {
-  const plans = db.prepare('SELECT * FROM plans ORDER BY updated_at DESC').all();
+  const plans = db
+    .prepare(
+      `SELECT p.*,
+         (SELECT MAX(day) FROM entries e WHERE e.plan_id = p.id AND e.done = 1) AS last_day,
+         (SELECT COUNT(*) FROM entries e WHERE e.plan_id = p.id AND e.done = 1) AS days_worked
+       FROM plans p ORDER BY p.updated_at DESC`
+    )
+    .all();
   return plans.map((plan) => {
     const nodes = selectNodes.all(plan.id);
     const edges = selectEdges.all(plan.id);
     const assignments = assignmentsFor(plan.id);
     const statuses = computeStatuses(nodes, edges, assignments);
-    return { ...plan, archived: !!plan.archived, summary: summarize(nodes, statuses) };
+    return {
+      ...plan,
+      archived: !!plan.archived,
+      summary: summarize(nodes, statuses),
+      next: nextTasks(nodes, statuses),
+    };
   });
 }
 
@@ -140,44 +164,68 @@ export function listPlans() {
 const touchPlan = (planId) =>
   db.prepare('UPDATE plans SET updated_at = ? WHERE id = ?').run(now(), planId);
 
-export function createPlan({ name, description = '' }) {
-  const clean = String(name || '').trim();
-  if (!clean) throw new ApiError(400, 'Nazwa planu jest wymagana');
+const insertPlan = ({ name, description, color }) => {
   const id = uid();
   const ts = now();
+  const used = db.prepare('SELECT color FROM plans').all().map((p) => p.color);
   db.prepare(
-    'INSERT INTO plans (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(id, clean, String(description || ''), ts, ts);
-  return getPlan(id);
-}
+    'INSERT INTO plans (id, name, description, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(id, name, description, isProjectColor(color) ? color : pickColor(used), ts, ts);
+  return id;
+};
+
+/**
+ * `tasks` to opcjonalna lista tytułów – pozwala spisać projekt za jednym razem.
+ * Przy `sequential` każde zadanie czeka na poprzednie.
+ */
+export const createPlan = db.transaction(
+  ({ name, description = '', color, tasks = [], sequential = false }) => {
+    const clean = String(name || '').trim();
+    if (!clean) throw new ApiError(400, 'Nazwa projektu jest wymagana');
+    const id = insertPlan({ name: clean, description: String(description || ''), color });
+
+    const titles = (Array.isArray(tasks) ? tasks : [])
+      .map((t) => String(t).trim())
+      .filter(Boolean)
+      .slice(0, 200);
+    if (titles.length > 0) {
+      const ids = titles.map((title) => createNode(id, { title }).nodeId);
+      if (sequential) ids.slice(1).forEach((nodeId, i) => createEdge(id, ids[i], nodeId));
+      const { nodes, edges } = getPlan(id);
+      savePositions(id, autoLayout(nodes, edges));
+    }
+    return getPlan(id);
+  }
+);
 
 export function updatePlan(planId, patch) {
   const plan = selectPlan.get(planId);
-  if (!plan) throw new ApiError(404, 'Nie znaleziono planu');
+  if (!plan) throw new ApiError(404, 'Nie znaleziono projektu');
   const name = patch.name !== undefined ? String(patch.name).trim() : plan.name;
-  if (!name) throw new ApiError(400, 'Nazwa planu jest wymagana');
+  if (!name) throw new ApiError(400, 'Nazwa projektu jest wymagana');
   const description =
     patch.description !== undefined ? String(patch.description) : plan.description;
   const archived = patch.archived !== undefined ? (patch.archived ? 1 : 0) : plan.archived;
+  const color = isProjectColor(patch.color) ? patch.color : plan.color;
   const archivedAt = archived ? plan.archived_at || now() : null;
   db.prepare(
-    'UPDATE plans SET name = ?, description = ?, archived = ?, archived_at = ?, updated_at = ? WHERE id = ?'
-  ).run(name, description, archived, archivedAt, now(), planId);
+    'UPDATE plans SET name = ?, description = ?, color = ?, archived = ?, archived_at = ?, updated_at = ? WHERE id = ?'
+  ).run(name, description, color, archived, archivedAt, now(), planId);
   return getPlan(planId);
 }
 
 export function deletePlan(planId) {
   const res = db.prepare('DELETE FROM plans WHERE id = ?').run(planId);
-  if (res.changes === 0) throw new ApiError(404, 'Nie znaleziono planu');
+  if (res.changes === 0) throw new ApiError(404, 'Nie znaleziono projektu');
 }
 
 export const duplicatePlan = db.transaction((planId, newName) => {
   const source = getPlan(planId);
-  const id = uid();
   const ts = now();
-  db.prepare(
-    'INSERT INTO plans (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
-  ).run(id, newName || `${source.name} (kopia)`, source.description, ts, ts);
+  const id = insertPlan({
+    name: newName || `${source.name} (kopia)`,
+    description: source.description,
+  });
 
   const idMap = new Map();
   const insertNode = db.prepare(
@@ -220,7 +268,7 @@ function normalizeTarget(value, fallback = 1) {
 }
 
 export function createNode(planId, body) {
-  if (!selectPlan.get(planId)) throw new ApiError(404, 'Nie znaleziono planu');
+  if (!selectPlan.get(planId)) throw new ApiError(404, 'Nie znaleziono projektu');
   const title = String(body.title || '').trim() || 'Nowe zadanie';
   const id = uid();
   db.prepare(
@@ -275,12 +323,53 @@ export const savePositions = db.transaction((planId, positions) => {
 
 /* ---------- licznik i przypisania ---------- */
 
-export function changeCount(nodeId, { amount, person }) {
+/** Dopisuje zmianę licznika do dnia; dodatnia oznacza też projekt w kalendarzu. */
+function recordWork(node, who, amount, day) {
+  db.prepare(
+    'INSERT INTO contributions (node_id, person, amount, created_at, day) VALUES (?, ?, ?, ?, ?)'
+  ).run(node.id, who, amount, now(), day);
+  if (amount > 0) {
+    db.prepare(
+      `INSERT INTO entries (id, plan_id, day, done, auto, created_at) VALUES (?, ?, ?, 1, 1, ?)
+       ON CONFLICT (plan_id, day) DO UPDATE SET done = 1`
+    ).run(uid(), node.plan_id, day, now());
+  }
+}
+
+/**
+ * Cofnięcie zdejmuje sztuki z dni, w których faktycznie je zrobiono (od
+ * najnowszego), żeby kalendarz nie pokazywał pracy, której nie było.
+ */
+function revertWork(node, who, amount) {
+  const days = db
+    .prepare(
+      `SELECT day, SUM(amount) AS total FROM contributions WHERE node_id = ?
+       GROUP BY day HAVING SUM(amount) > 0 ORDER BY day DESC`
+    )
+    .all(node.id);
+  let left = amount;
+  for (const { day, total } of days) {
+    if (left === 0) break;
+    const part = Math.min(left, total);
+    recordWork(node, who, -part, day);
+    left -= part;
+    db.prepare(
+      `DELETE FROM entries WHERE plan_id = @plan AND day = @day AND auto = 1 AND NOT EXISTS (
+         SELECT 1 FROM contributions c JOIN nodes n ON n.id = c.node_id
+         WHERE n.plan_id = @plan AND c.day = @day
+         GROUP BY c.node_id HAVING SUM(c.amount) > 0)`
+    ).run({ plan: node.plan_id, day });
+  }
+}
+
+export const changeCount = db.transaction((nodeId, { amount, person, day }) => {
   const node = requireNode(nodeId);
   const delta = Math.floor(Number(amount));
   if (!Number.isFinite(delta) || delta === 0) throw new ApiError(400, 'Nieprawidłowa wartość');
   const who = String(person || '').trim();
   if (!who) throw new ApiError(400, 'Podaj swoje imię');
+  // Dzień podaje klient, bo serwer (kontener) zwykle chodzi w UTC.
+  const workDay = day === undefined ? now().slice(0, 10) : requireDay(day);
 
   if (delta > 0 && statusOf(node) === 'locked') {
     throw new ApiError(409, 'Zadanie jest zablokowane przez nieukończone zależności');
@@ -297,12 +386,11 @@ export function changeCount(nodeId, { amount, person }) {
     completedAt,
     nodeId
   );
-  db.prepare(
-    'INSERT INTO contributions (node_id, person, amount, created_at) VALUES (?, ?, ?, ?)'
-  ).run(nodeId, who, applied, now());
+  if (applied > 0) recordWork(node, who, applied, workDay);
+  else revertWork(node, who, -applied);
   touchPlan(node.plan_id);
   return getPlan(node.plan_id);
-}
+});
 
 export function setAssignment(nodeId, person, assigned) {
   const node = requireNode(nodeId);
@@ -349,7 +437,7 @@ export function createEdge(planId, sourceId, targetId) {
   const source = requireNode(sourceId);
   const target = requireNode(targetId);
   if (source.plan_id !== planId || target.plan_id !== planId) {
-    throw new ApiError(400, 'Zadania należą do innego planu');
+    throw new ApiError(400, 'Zadania należą do innego projektu');
   }
   if (wouldCreateCycle(planId, sourceId, targetId)) {
     throw new ApiError(409, 'Taka zależność utworzyłaby cykl');
@@ -367,6 +455,99 @@ export function deleteEdge(edgeId) {
   db.prepare('DELETE FROM edges WHERE id = ?').run(edgeId);
   touchPlan(edge.plan_id);
   return getPlan(edge.plan_id);
+}
+
+/* ---------- kalendarz ---------- */
+
+function requireDay(value) {
+  const day = String(value || '');
+  const date = new Date(`${day}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== day) {
+    throw new ApiError(400, 'Nieprawidłowa data');
+  }
+  return day;
+}
+
+const toEntry = ({ auto, ...row }) => ({ ...row, done: !!row.done });
+
+function requireEntry(id) {
+  const entry = db.prepare('SELECT * FROM entries WHERE id = ?').get(id);
+  if (!entry) throw new ApiError(404, 'Nie znaleziono wpisu');
+  return entry;
+}
+
+/** Wpisy z zakresu dni (i opcjonalnie jednego projektu) wraz z tym, co wtedy zrobiono. */
+export function listEntries({ from, to, plan }) {
+  const params = {
+    from: from ? requireDay(from) : '0000-01-01',
+    to: to ? requireDay(to) : '9999-12-31',
+    plan: plan ? String(plan) : null,
+  };
+  const entries = db
+    .prepare(
+      `SELECT * FROM entries
+       WHERE day BETWEEN @from AND @to AND (@plan IS NULL OR plan_id = @plan)
+       ORDER BY day, created_at`
+    )
+    .all(params);
+  const activity = db
+    .prepare(
+      `SELECT n.plan_id, c.day, c.node_id, n.title, n.target_count, SUM(c.amount) AS amount
+       FROM contributions c JOIN nodes n ON n.id = c.node_id
+       WHERE c.day BETWEEN @from AND @to AND (@plan IS NULL OR n.plan_id = @plan)
+       GROUP BY c.node_id, c.day HAVING SUM(c.amount) > 0
+       ORDER BY c.day, MIN(c.id)`
+    )
+    .all(params);
+  return { entries: entries.map(toEntry), activity };
+}
+
+/** Jeden projekt ma najwyżej jeden wpis dziennie – powtórny zapis go aktualizuje. */
+export const saveEntry = db.transaction((body) => {
+  const planId = String(body.plan_id || '');
+  if (!selectPlan.get(planId)) throw new ApiError(404, 'Nie znaleziono projektu');
+  const day = requireDay(body.day);
+  const find = db.prepare('SELECT * FROM entries WHERE plan_id = ? AND day = ?');
+  const current = find.get(planId, day);
+  const done = body.done !== undefined ? (body.done ? 1 : 0) : (current?.done ?? 0);
+  const note = body.note !== undefined ? String(body.note).slice(0, 5000) : (current?.note ?? '');
+  db.prepare(
+    `INSERT INTO entries (id, plan_id, day, done, note, created_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (plan_id, day) DO UPDATE SET done = excluded.done, note = excluded.note, auto = 0`
+  ).run(uid(), planId, day, done, note, now());
+  return toEntry(find.get(planId, day));
+});
+
+/**
+ * Przeniesienie na inny dzień zabiera ze sobą zadania odhaczone tamtego dnia.
+ * Gdy projekt ma już wpis w dniu docelowym, oba wpisy się łączą.
+ */
+export const moveEntry = db.transaction((id, body) => {
+  const entry = requireEntry(id);
+  const day = requireDay(body.day);
+  if (day === entry.day) return toEntry(entry);
+  const target = db
+    .prepare('SELECT * FROM entries WHERE plan_id = ? AND day = ?')
+    .get(entry.plan_id, day);
+  const wasDone = body.done !== undefined ? !!body.done : !!entry.done;
+
+  db.prepare(
+    `UPDATE contributions SET day = ? WHERE day = ?
+     AND node_id IN (SELECT id FROM nodes WHERE plan_id = ?)`
+  ).run(day, entry.day, entry.plan_id);
+  db.prepare('DELETE FROM entries WHERE id = ?').run(id);
+  return saveEntry({
+    plan_id: entry.plan_id,
+    day,
+    done: wasDone || !!target?.done,
+    note: [target?.note, entry.note].filter(Boolean).join('\n'),
+  });
+});
+
+export function deleteEntry(id) {
+  requireEntry(id);
+  db.prepare('DELETE FROM entries WHERE id = ?').run(id);
 }
 
 /* ---------- osoby ---------- */

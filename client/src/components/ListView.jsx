@@ -11,11 +11,31 @@ const GROUPS = [
  * Widok listy – szybka odpowiedź na pytanie „co mogę teraz wykonać”.
  * Domyślny na telefonie, dostępny też na desktopie.
  */
-export default function ListView({ plan, me, onChangeCount, onAssign, onSelect }) {
+export default function ListView({ plan, me, onChangeCount, onAssign, onSelect, onAddTask }) {
+  const [title, setTitle] = useState('');
   const [openDone, setOpenDone] = useState(false);
 
   return (
     <div className="list-view">
+      <form
+        className="quick-add"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const clean = title.trim();
+          if (clean && (await onAddTask(clean))) setTitle('');
+        }}
+      >
+        <input
+          className="input"
+          value={title}
+          placeholder="Dopisz zadanie"
+          aria-label="Nowe zadanie"
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <button className="btn" disabled={!title.trim()}>
+          Dodaj
+        </button>
+      </form>
       {GROUPS.map((group) => {
         const tasks = plan.nodes.filter(group.match);
         if (tasks.length === 0) return null;
@@ -87,7 +107,7 @@ export default function ListView({ plan, me, onChangeCount, onAssign, onSelect }
         );
       })}
       {plan.nodes.length === 0 && (
-        <p className="empty-note">Ten plan nie ma jeszcze żadnych zadań. Włącz tryb edycji, aby je dodać.</p>
+        <p className="empty-note">Ten projekt nie ma jeszcze żadnych zadań.</p>
       )}
     </div>
   );

@@ -3,6 +3,8 @@ import { initials, personHue } from '../lib/identity.js';
 
 /* Ikony – jeden zestaw inline SVG, bez zewnętrznych zależności. */
 const paths = {
+  calendar: 'M4 5h16v16H4zM4 10h16M8 2.5v4M16 2.5v4',
+  journal: 'M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM9 8h6M9 12h6',
   plus: 'M12 5v14M5 12h14',
   check: 'M20 6 9 17l-5-5',
   checkCircle: 'M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14.01l-3-3',

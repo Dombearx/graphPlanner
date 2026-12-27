@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import express from 'express';
 import { ApiError, listPlans, getPlan, createPlan, updatePlan, deletePlan, duplicatePlan,
   createNode, updateNode, deleteNode, savePositions, changeCount, setAssignment,
-  createEdge, deleteEdge, listPeople } from './store.js';
+  createEdge, deleteEdge, listPeople,
+  listEntries, saveEntry, moveEntry, deleteEntry } from './store.js';
 import { seedIfEmpty } from './seed.js';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -97,8 +98,8 @@ app.post('/api/plans/:id/positions', wrap((req, res) =>
   respondPlan(res, savePositions(req.params.id, (req.body || {}).positions || []))));
 
 app.post('/api/nodes/:id/count', wrap((req, res) => {
-  const { amount, person } = req.body || {};
-  respondPlan(res, changeCount(req.params.id, { amount, person }));
+  const { amount, person, day } = req.body || {};
+  respondPlan(res, changeCount(req.params.id, { amount, person, day }));
 }));
 
 app.post('/api/nodes/:id/assign', wrap((req, res) => {
@@ -114,6 +115,28 @@ app.post('/api/plans/:id/edges', wrap((req, res) => {
 }));
 
 app.delete('/api/edges/:id', wrap((req, res) => respondPlan(res, deleteEdge(req.params.id))));
+
+/* ---------- kalendarz ---------- */
+
+app.get('/api/entries', wrap((req, res) => res.json(listEntries(req.query))));
+
+app.put('/api/entries', wrap((req, res) => {
+  const entry = saveEntry(req.body || {});
+  broadcast('entries', {});
+  res.json(entry);
+}));
+
+app.post('/api/entries/:id/move', wrap((req, res) => {
+  const entry = moveEntry(req.params.id, req.body || {});
+  broadcast('entries', {});
+  res.json(entry);
+}));
+
+app.delete('/api/entries/:id', wrap((req, res) => {
+  deleteEntry(req.params.id);
+  broadcast('entries', {});
+  res.status(204).end();
+}));
 
 /* ---------- osoby ---------- */
 

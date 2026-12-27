@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
+import { useToday } from '../lib/hooks.js';
+import { formatRelative, plural, remainingLabel } from '../lib/days.js';
 import { Icon, Modal, ProgressRing } from './ui.jsx';
 
 function PlanCard({ plan, onOpen, onEdit, onDuplicate, onArchive, onDelete }) {
   const s = plan.summary;
+  const today = useToday();
   return (
-    <article className={`plan-card ${plan.archived ? 'archived' : ''}`}>
+    <article className={`plan-card ${plan.archived ? 'archived' : ''}`} style={{ '--c': plan.color }}>
       <div className="plan-card-top">
         <div style={{ minWidth: 0, flex: 1 }}>
           <h3 className="plan-card-title">{plan.name}</h3>
@@ -16,32 +19,33 @@ function PlanCard({ plan, onOpen, onEdit, onDuplicate, onArchive, onDelete }) {
       </div>
 
       <div className="plan-card-stats">
-        <span><b>{s.nodeCount}</b> zadań</span>
-        <span className="ok"><b>{s.done}</b> gotowych</span>
-        <span className="accent"><b>{s.available + s.in_progress}</b> dostępnych</span>
-        <span className="muted"><b>{s.locked}</b> zablokowanych</span>
+        <span>{remainingLabel(s)}</span>
+        <span>{plural(plan.days_worked, 'dzień pracy', 'dni pracy', 'dni pracy')}</span>
+        {plan.last_day && <span>ostatnio {formatRelative(plan.last_day, today)}</span>}
       </div>
+
+      {plan.next[0] && <p className="plan-card-next">Dalej: {plan.next[0].title}</p>}
 
       <div className="plan-card-actions">
         <button className="btn small primary" onClick={() => onOpen(plan)}>
           Otwórz
         </button>
-        <button className="btn small" onClick={() => onEdit(plan)} title="Zmień nazwę i opis">
+        <button className="btn small" onClick={() => onEdit(plan)} title="Zmień nazwę, kolor i opis">
           <Icon name="edit" size={13} /> Edytuj
         </button>
-        <button className="btn small" onClick={() => onDuplicate(plan)} title="Utwórz kopię ze wyzerowanymi licznikami">
-          <Icon name="copy" size={13} /> Kopiuj
-        </button>
         <span className="spacer" />
+        <button className="btn small icon ghost" onClick={() => onDuplicate(plan)} aria-label="Kopiuj" title="Utwórz kopię z wyzerowanymi licznikami">
+          <Icon name="copy" size={14} />
+        </button>
         <button
-          className="btn small ghost"
+          className="btn small icon ghost"
+          aria-label={plan.archived ? 'Przywróć' : 'Do archiwum'}
           onClick={() => onArchive(plan, !plan.archived)}
           title={plan.archived ? 'Przywróć do aktywnych' : 'Przenieś do archiwum'}
         >
-          <Icon name={plan.archived ? 'restore' : 'archive'} size={13} />
-          {plan.archived ? 'Przywróć' : 'Archiwum'}
+          <Icon name={plan.archived ? 'restore' : 'archive'} size={14} />
         </button>
-        <button className="btn small danger icon" onClick={() => onDelete(plan)} title="Usuń plan">
+        <button className="btn small danger icon" onClick={() => onDelete(plan)} aria-label="Usuń projekt" title="Usuń projekt">
           <Icon name="trash" size={13} />
         </button>
       </div>
@@ -49,10 +53,9 @@ function PlanCard({ plan, onOpen, onEdit, onDuplicate, onArchive, onDelete }) {
   );
 }
 
-export default function PlansPage({ plans, reload, onError }) {
+export default function PlansPage({ plans, onNew, onEdit, onError }) {
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState(null); // {mode:'create'|'edit'|'delete', plan}
-  const [form, setForm] = useState({ name: '', description: '' });
+  const [deleting, setDeleting] = useState(null);
 
   const active = plans.filter((p) => !p.archived);
   const archived = plans.filter((p) => p.archived);
@@ -60,146 +63,62 @@ export default function PlansPage({ plans, reload, onError }) {
   const run = async (fn) => {
     try {
       await fn();
-      await reload();
     } catch (err) {
       onError(err.message);
     }
   };
 
-  const openCreate = () => {
-    setForm({ name: '', description: '' });
-    setDialog({ mode: 'create' });
-  };
-  const openEdit = (plan) => {
-    setForm({ name: plan.name, description: plan.description });
-    setDialog({ mode: 'edit', plan });
-  };
-
-  const submit = async () => {
-    const name = form.name.trim();
-    if (!name) return;
-    if (dialog.mode === 'create') {
-      try {
-        const plan = await api.createPlan(form);
-        await reload();
-        setDialog(null);
-        navigate(`/plan/${plan.id}?edit=1`);
-      } catch (err) {
-        onError(err.message);
-      }
-    } else {
-      await run(() => api.updatePlan(dialog.plan.id, form));
-      setDialog(null);
-    }
-  };
+  const grid = (list) => (
+    <div className="plan-grid">
+      {list.map((plan) => (
+        <PlanCard
+          key={plan.id}
+          plan={plan}
+          onOpen={(p) => navigate(`/plan/${p.id}`)}
+          onEdit={onEdit}
+          onDuplicate={(p) => run(() => api.duplicatePlan(p.id))}
+          onArchive={(p, next) => run(() => api.updatePlan(p.id, { archived: next }))}
+          onDelete={setDeleting}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div className="plans-page">
       <header className="plans-head">
-        <div>
-          <p className="hint" style={{ margin: 0 }}>
-            Każdy plan to osobny graf zadań. Wybierz plan, aby go otworzyć, albo utwórz nowy.
-          </p>
-        </div>
-        <button className="btn primary" onClick={openCreate}>
-          <Icon name="plus" size={15} /> Nowy plan
+        <h2>Aktywne ({active.length})</h2>
+        <button className="btn primary" onClick={onNew}>
+          <Icon name="plus" size={15} /> Nowy projekt
         </button>
       </header>
-
-      <h2 className="group-title">Aktywne ({active.length})</h2>
-      {active.length === 0 && (
-        <p className="empty-note">Brak aktywnych planów – zacznij od przycisku „Nowy plan”.</p>
-      )}
-      <div className="plan-grid">
-        {active.map((plan) => (
-          <PlanCard
-            key={plan.id}
-            plan={plan}
-            onOpen={(p) => navigate(`/plan/${p.id}`)}
-            onEdit={openEdit}
-            onDuplicate={(p) => run(() => api.duplicatePlan(p.id))}
-            onArchive={(p, archivedNext) => run(() => api.updatePlan(p.id, { archived: archivedNext }))}
-            onDelete={(p) => setDialog({ mode: 'delete', plan: p })}
-          />
-        ))}
-      </div>
+      {active.length === 0 && <p className="empty-note">Nie ma aktywnych projektów.</p>}
+      {grid(active)}
 
       {archived.length > 0 && (
         <>
-          <h2 className="group-title" style={{ marginTop: 28 }}>
-            <Icon name="archive" size={14} /> Archiwum ({archived.length})
-          </h2>
-          <div className="plan-grid">
-            {archived.map((plan) => (
-              <PlanCard
-                key={plan.id}
-                plan={plan}
-                onOpen={(p) => navigate(`/plan/${p.id}`)}
-                onEdit={openEdit}
-                onDuplicate={(p) => run(() => api.duplicatePlan(p.id))}
-                onArchive={(p, archivedNext) => run(() => api.updatePlan(p.id, { archived: archivedNext }))}
-                onDelete={(p) => setDialog({ mode: 'delete', plan: p })}
-              />
-            ))}
-          </div>
+          <header className="plans-head" style={{ marginTop: 32 }}>
+            <h2>Archiwum ({archived.length})</h2>
+          </header>
+          {grid(archived)}
         </>
       )}
 
-      {dialog && dialog.mode !== 'delete' && (
+      {deleting && (
         <Modal
-          title={dialog.mode === 'create' ? 'Nowy plan' : 'Edycja planu'}
-          onClose={() => setDialog(null)}
+          title="Usunąć projekt?"
+          onClose={() => setDeleting(null)}
           footer={
             <>
-              <button className="btn" onClick={() => setDialog(null)}>
-                Anuluj
-              </button>
-              <button className="btn primary" disabled={!form.name.trim()} onClick={submit}>
-                {dialog.mode === 'create' ? 'Utwórz i przejdź do edycji' : 'Zapisz'}
-              </button>
-            </>
-          }
-        >
-          <div className="field">
-            <label htmlFor="pf-name">Nazwa</label>
-            <input
-              id="pf-name"
-              className="input"
-              autoFocus
-              value={form.name}
-              placeholder="np. Remont magazynu"
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="pf-desc">Opis (opcjonalnie)</label>
-            <textarea
-              id="pf-desc"
-              className="textarea"
-              value={form.description}
-              placeholder="Czego dotyczy ten plan?"
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-            />
-          </div>
-        </Modal>
-      )}
-
-      {dialog && dialog.mode === 'delete' && (
-        <Modal
-          title="Usunąć plan?"
-          onClose={() => setDialog(null)}
-          footer={
-            <>
-              <button className="btn" onClick={() => setDialog(null)}>
+              <button className="btn" onClick={() => setDeleting(null)}>
                 Anuluj
               </button>
               <button
                 className="btn primary"
-                style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }}
+                style={{ background: 'var(--danger)', borderColor: 'var(--danger)', color: '#fff' }}
                 onClick={async () => {
-                  await run(() => api.deletePlan(dialog.plan.id));
-                  setDialog(null);
+                  await run(() => api.deletePlan(deleting.id));
+                  setDeleting(null);
                 }}
               >
                 Usuń bezpowrotnie
@@ -208,9 +127,8 @@ export default function PlansPage({ plans, reload, onError }) {
           }
         >
           <p style={{ margin: 0 }}>
-            Plan <b>{dialog.plan.name}</b> zostanie usunięty razem ze wszystkimi zadaniami,
-            zależnościami i historią wykonania. Tej operacji nie da się cofnąć – jeśli chcesz tylko
-            schować plan, użyj archiwum.
+            Projekt <b>{deleting.name}</b> zniknie razem z zadaniami, notatkami i wpisami
+            w kalendarzu. Tego nie da się cofnąć. Jeśli chcesz go tylko schować, użyj archiwum.
           </p>
         </Modal>
       )}

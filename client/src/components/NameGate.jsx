@@ -20,8 +20,7 @@ export default function NameGate({ onSubmit }) {
         </div>
         <h1>Jak masz na imię?</h1>
         <p>
-          Imię pojawi się przy zadaniach, do których się przypiszesz. Bez haseł i kont – możesz je
-          zmienić w każdej chwili.
+          Bez haseł i kont. Imię podpisuje zrobione zadania i możesz je zmienić w każdej chwili.
         </p>
         <div className="field">
           <input

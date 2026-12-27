@@ -1,13 +1,27 @@
 # GraphPlanner
 
-Planer zadań w formie grafu zależności. Zadania (węzły) łączą się strzałkami: dopóki
-poprzednicy nie są ukończeni, zadanie jest wyszarzone i zablokowane. Kiedy wszystko,
-czego wymaga, jest gotowe – można się do niego przypisać i zbijać licznik.
+Kalendarz własnych projektów. Przeciągasz projekt na dzień i masz zapisane, że nad nim
+pracowałeś albo że to planujesz. W środku każdego projektu jest graf zadań, który pokazuje,
+na jakim etapie jesteś i ile jeszcze zostało.
 
-Aplikacja jest przeznaczona do sieci wewnętrznej: **bez logowania i haseł**. Każdy podaje
-tylko imię, żeby było wiadomo, kto się czym zajmuje.
+Aplikacja jest przeznaczona do sieci wewnętrznej: **bez logowania i haseł**. Podaje się
+tylko imię, którym podpisywane są zrobione zadania. Projekty i kalendarz są wspólne dla
+wszystkich, którzy otworzą aplikację.
 
-## Co potrafi
+## Kalendarz
+
+- **Przeciągnij projekt** z panelu bocznego na dzień. Miniony dzień oznacza wykonaną pracę,
+  dzisiejszy i przyszły – plan (przerywana ramka), który odhaczasz kółkiem.
+- **Przeciągnij wpis** na inny dzień, żeby go przenieść razem z zadaniami odhaczonymi tamtego
+  dnia. `Esc` w trakcie przeciągania anuluje.
+- **Panel dnia** pokazuje notatkę, zrobione zadania i następne kroki każdego projektu, a pod
+  spodem projekty do wyboru z informacją, co dalej i kiedy ostatnio były ruszane. Na telefonie
+  zamiast przeciągania stukasz w dzień i wybierasz projekt z listy.
+- **Odhaczenie zadania** gdziekolwiek (graf, lista, panel dnia) samo wpisuje projekt w kalendarz.
+- **Dziennik** w projekcie zbiera całą historię: dni, notatki i zrobione zadania.
+- **Nowy projekt** przyjmuje od razu listę zadań, po jednym w linii, i układa z niej graf.
+
+## Co jeszcze potrafi
 
 - **Graf na cały ekran** – dowolne przybliżanie, przesuwanie, minimapa.
 - **Statusy liczone na serwerze** – „do wzięcia”, „w trakcie”, „ukończone”, „zablokowane”.
@@ -113,7 +127,7 @@ kółko przybliża, strzałki nie są przechwytywane.
 
 ## API
 
-Wszystkie mutacje zwracają pełny, przeliczony plan i rozgłaszają go przez SSE.
+Projekt nazywa się w API `plan`. Mutacje projektów i zadań zwracają pełny, przeliczony plan i rozgłaszają go przez SSE.
 
 | Metoda   | Ścieżka                     | Opis                                    |
 | -------- | --------------------------- | --------------------------------------- |
@@ -126,11 +140,15 @@ Wszystkie mutacje zwracają pełny, przeliczony plan i rozgłaszają go przez SS
 | `POST`   | `/api/plans/:id/nodes`      | Nowe zadanie.                           |
 | `PATCH`  | `/api/nodes/:id`            | Tytuł, opis, licznik docelowy, pozycja. |
 | `DELETE` | `/api/nodes/:id`            | Usunięcie zadania.                      |
-| `POST`   | `/api/nodes/:id/count`      | `{ amount, person }` – zmiana licznika. |
+| `POST`   | `/api/nodes/:id/count`      | `{ amount, person, day }` – zmiana licznika. |
 | `POST`   | `/api/nodes/:id/assign`     | `{ person, assigned }` – przypisanie.   |
 | `POST`   | `/api/plans/:id/positions`  | Zapis pozycji po przesunięciu/układzie. |
 | `POST`   | `/api/plans/:id/edges`      | `{ source, target }` – nowa zależność.  |
 | `DELETE` | `/api/edges/:id`            | Usunięcie zależności.                   |
+| `GET`    | `/api/entries`              | Wpisy i zrobione zadania (`from`, `to`, `plan`). |
+| `PUT`    | `/api/entries`              | `{ plan_id, day, done, note }` – zapis wpisu.    |
+| `POST`   | `/api/entries/:id/move`     | `{ day, done }` – przeniesienie na inny dzień.   |
+| `DELETE` | `/api/entries/:id`          | Usunięcie wpisu.                        |
 | `GET`    | `/api/events`               | Strumień SSE ze zmianami.               |
 | `GET`    | `/api/health`               | Health check.                            |
 
