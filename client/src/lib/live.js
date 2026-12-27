@@ -28,9 +28,11 @@ function ensureSource() {
     }
   });
   source.addEventListener('plans', () => emit({ type: 'plans' }));
+  source.addEventListener('entries', () => emit({ type: 'entries' }));
 }
 
-function emit(message) {
+/** Woła też klient po własnym zapisie, żeby widok odświeżył się nawet bez SSE. */
+export function emit(message) {
   for (const fn of listeners) fn(message);
 }
 

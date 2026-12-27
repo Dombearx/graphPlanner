@@ -3,7 +3,7 @@ import { createPlan, createNode, createEdge, getPlan, savePositions } from './st
 import { autoLayout } from '../shared/layout.js';
 
 /**
- * Przy pierwszym starcie (pusta baza) tworzy przykładowy plan, żeby aplikacja
+ * Przy pierwszym starcie (pusta baza) tworzy przykładowy projekt, żeby aplikacja
  * nie witała użytkownika pustym ekranem. Wyłączane przez SEED=0.
  */
 export function seedIfEmpty() {
@@ -12,8 +12,8 @@ export function seedIfEmpty() {
   if (count > 0) return;
 
   const plan = createPlan({
-    name: 'Przykładowy plan: wydanie wersji 1.0',
-    description: 'Usuń ten plan albo przerób go pod siebie – to tylko przykład struktury zależności.',
+    name: 'Przykładowy projekt: wydanie wersji 1.0',
+    description: 'Usuń ten projekt albo przerób go pod siebie – to tylko przykład struktury zależności.',
   });
 
   const add = (title, description, target) =>
@@ -38,5 +38,5 @@ export function seedIfEmpty() {
   const full = getPlan(plan.id);
   savePositions(plan.id, autoLayout(full.nodes, full.edges));
 
-  console.log('Utworzono przykładowy plan.');
+  console.log('Utworzono przykładowy projekt.');
 }

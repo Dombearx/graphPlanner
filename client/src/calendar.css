@@ -1,0 +1,230 @@
+/* Kalendarz, lista projektów i dziennik.
+   Interfejs jest neutralny, a kolor należy do projektów: każdy element
+   projektu dostaje go przez zmienną --c. */
+
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; display: inline-block; }
+
+.seg > button { display: inline-flex; align-items: center; gap: 6px; }
+.topbar-title .dot { margin-right: 4px; }
+
+/* ---------------- panel boczny ---------------- */
+
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 11px; margin-bottom: 2px; border-radius: var(--radius-sm);
+  color: var(--text-dim); font-weight: 550; text-decoration: none;
+}
+.nav-item:hover { background: var(--panel-2); color: var(--text); }
+.nav-item.active { background: var(--panel-2); color: var(--text); }
+
+.projects-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 2px 8px 11px; }
+.projects-head h2 { font-size: 14px; }
+.btn.icon.small { width: 30px; min-height: 30px; }
+
+.plan-item.project { cursor: grab; user-select: none; padding: 10px 11px 9px; }
+.plan-item.project .plan-item-title { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.plan-item.project .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plan-item.project .pct { font-size: 12px; font-weight: 500; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.plan-item.project .mini-bar { display: block; margin: 8px 0 0 18px; }
+.plan-item.project .mini-bar > span { background: var(--c); }
+.plan-item.project .plan-item-meta { justify-content: space-between; margin: 6px 0 0 18px; font-size: 12px; }
+
+/* ---------------- siatka miesiąca ---------------- */
+
+.month-title { font-size: 23px; letter-spacing: -0.02em; white-space: nowrap; }
+.month-title span { font-weight: 400; color: var(--text-faint); }
+.calendar-bar { padding: 0 20px; border-bottom: 0; background: var(--bg); }
+.month-nav { display: flex; align-items: center; gap: 2px; margin-left: 10px; }
+.month-summary { color: var(--text-dim); font-size: 13px; }
+
+.calendar { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 0 0 12px; }
+.weekdays, .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.weekdays { padding: 2px 0 8px; font-size: 12px; color: var(--text-faint); }
+.weekdays span { padding-left: 10px; }
+.month-grid { flex: 1; min-height: 0; border-top: 1px solid var(--border); }
+
+.day {
+  display: flex; flex-direction: column; gap: 3px;
+  min-width: 0; min-height: 0; overflow: hidden;
+  padding: 6px 5px; cursor: pointer; position: relative;
+  border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  transition: background 0.12s ease;
+}
+.day:nth-child(7n) { border-right: 0; }
+.day:hover { background: var(--bg-soft); }
+.day.selected { background: var(--panel-2); }
+.day.outside .day-number { color: var(--text-faint); opacity: 0.65; }
+.day.outside .chip { opacity: 0.55; }
+.day:focus-visible { outline-offset: -2px; }
+.day-number {
+  width: 25px; height: 25px; flex: none; display: grid; place-items: center;
+  font-size: 13px; font-weight: 550; font-variant-numeric: tabular-nums; border-radius: 50%;
+}
+.day.today .day-number { background: var(--text); color: var(--bg); font-weight: 700; opacity: 1; }
+.receiving .day.over { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.day-more { font-size: 12px; color: var(--text-dim); padding-left: 6px; }
+
+.chip {
+  display: flex; align-items: center; gap: 6px; flex: none;
+  height: 24px; padding: 0 7px 0 5px; border-radius: 7px;
+  font-size: 12.5px; font-weight: 550; cursor: grab; user-select: none;
+  background: color-mix(in srgb, var(--c) 26%, var(--bg));
+  border: 1px solid transparent;
+}
+.chip:hover { background: color-mix(in srgb, var(--c) 36%, var(--bg)); }
+.chip.planned { background: transparent; border: 1px dashed color-mix(in srgb, var(--c) 75%, var(--bg)); color: var(--text-dim); }
+.chip.planned:hover { background: color-mix(in srgb, var(--c) 12%, transparent); }
+.chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tick {
+  width: 14px; height: 14px; flex: none; padding: 0; position: relative;
+  display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  background: transparent; border: 1.5px solid var(--c); color: #17171a;
+}
+.tick::after { content: ''; position: absolute; inset: -5px; }
+.done > .tick, .done > .entry-head > .tick { background: var(--c); }
+.tick:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent); }
+.tick.big { width: 22px; height: 22px; }
+
+.chip.ghost {
+  position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none;
+  max-width: 210px; height: 30px; padding: 0 12px 0 9px; font-size: 13.5px;
+  background: color-mix(in srgb, var(--c) 30%, var(--panel)); box-shadow: var(--shadow); opacity: 0.8;
+}
+.chip.ghost.ready { opacity: 1; }
+body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none; }
+
+/* ---------------- panel dnia ---------------- */
+
+.day-panel {
+  width: 350px; flex: none; overflow-y: auto; padding: 0 18px 24px;
+  border-left: 1px solid var(--border); border-top: 1px solid var(--border);
+}
+.day-head { padding: 18px 2px 16px; }
+.day-head p { margin: 0; color: var(--text-dim); }
+.day-head h2 { font-size: 25px; letter-spacing: -0.02em; }
+
+.entry {
+  border-radius: var(--radius); padding: 11px 10px 11px 13px; margin-bottom: 10px;
+  border: 1px dashed color-mix(in srgb, var(--c) 60%, var(--bg));
+}
+.entry.done { border: 1px solid transparent; background: color-mix(in srgb, var(--c) 13%, var(--bg)); }
+.entry-head { display: flex; align-items: center; gap: 10px; }
+.entry-name { flex: 1; min-width: 0; font-weight: 650; font-size: 15px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.entry-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.note {
+  display: block; width: calc(100% - 26px); margin: 3px 0 0 26px; padding: 5px 6px;
+  border: 0; border-radius: 7px; background: transparent; resize: none; overflow: hidden;
+  outline: none; line-height: 1.5;
+}
+.note::placeholder { color: var(--text-faint); }
+.note:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.note:focus { background: color-mix(in srgb, var(--text) 8%, transparent); }
+
+.entry-tasks { list-style: none; margin: 6px 0 0 26px; padding: 0; }
+.task-line {
+  display: flex; gap: 9px; width: 100%; padding: 5px 6px; text-align: left;
+  border: 0; border-radius: 7px; background: transparent; cursor: pointer; font-size: 13.5px; color: var(--text-dim);
+}
+.task-line:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.task-line:disabled { cursor: default; }
+.task-line .box {
+  width: 15px; height: 15px; margin-top: 2px; flex: none; display: grid; place-items: center;
+  border: 1.5px solid var(--text-faint); border-radius: 5px;
+}
+.task-line.done { color: var(--text); }
+.task-line.done .box { background: var(--c); border-color: var(--c); color: #17171a; }
+
+.choices { margin-top: 20px; }
+.choices h3 { font-size: 14px; margin: 0 2px 6px; }
+.choice {
+  display: flex; align-items: center; gap: 11px; width: calc(100% + 16px); margin: 0 -8px; padding: 9px 10px;
+  border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; cursor: pointer;
+}
+.choice:hover { background: var(--panel-2); }
+.choice > svg { color: var(--text-faint); flex: none; }
+.choice:hover > svg { color: var(--text); }
+.choice-text { flex: 1; min-width: 0; }
+.choice-text b, .choice-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-text b { font-weight: 600; }
+.choice-text small { font-size: 12.5px; color: var(--text-dim); }
+.choice-side { font-size: 12px; color: var(--text-faint); white-space: nowrap; }
+.day-empty { color: var(--text-dim); }
+
+/* ---------------- dziennik i lista projektu ---------------- */
+
+.journal { position: absolute; inset: 0; overflow-y: auto; padding: 24px max(24px, calc(50% - 340px)) 48px; }
+.journal ol { list-style: none; margin: 22px 0 0; padding: 0; }
+.journal li { position: relative; padding: 0 0 26px 28px; }
+.journal li::before {
+  content: ''; position: absolute; left: 0; top: 5px; width: 12px; height: 12px;
+  border-radius: 50%; border: 2px solid var(--c); background: var(--bg);
+}
+.journal li.done::before { background: var(--c); }
+.journal li:not(:last-child)::after { content: ''; position: absolute; left: 5px; top: 22px; bottom: 0; width: 2px; background: var(--border); }
+.journal h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 16px; }
+.journal h3 a { color: inherit; text-decoration: none; }
+.journal h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.journal h3 span { font-size: 13px; font-weight: 400; color: var(--text-faint); letter-spacing: 0; }
+.journal .note { width: calc(100% + 6px); margin: 4px 0 0 -6px; }
+.journal-task { display: flex; align-items: center; gap: 8px; margin: 5px 0 0; color: var(--text-dim); }
+.journal-task svg { color: var(--c); flex: none; }
+.quick-add { display: flex; gap: 8px; margin-bottom: 20px; max-width: 560px; }
+
+/* ---------------- karty projektów ---------------- */
+
+.plans-head { align-items: center; justify-content: space-between; }
+.plans-head h2 { font-size: 17px; }
+.plan-card .tv-ring .bar { stroke: var(--c); }
+.plan-card .tv-ring .label { font-size: 14px; }
+.plan-card-stats { border: 0; padding: 0; font-size: 13px; }
+.plan-card-next { margin: 0; font-size: 13.5px; }
+.plan-card-actions { margin-top: auto; }
+
+/* ---------------- okno projektu, powiadomienia ---------------- */
+
+.swatches { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+.swatch { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--c); cursor: pointer; }
+.swatch.on { box-shadow: 0 0 0 2.5px var(--panel), 0 0 0 4.5px var(--text); }
+.swatch.auto { width: auto; padding: 0 12px; border-radius: 14px; background: var(--panel-2); font-size: 13px; }
+.check-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-dim); cursor: pointer; }
+.check-line input { accent-color: var(--text); width: 16px; height: 16px; margin: 0; }
+
+.toast {
+  position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 18px; min-height: 50px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+}
+.toast.err { border-color: var(--danger); padding-right: 18px; }
+
+/* ---------------- węższe ekrany ---------------- */
+
+@media (max-width: 1240px) {
+  .day-panel { width: 300px; }
+}
+
+@media (max-width: 900px) {
+  .calendar-bar { padding: 0 8px; }
+  .month-title { font-size: 19px; }
+  .month-nav { margin-left: auto; }
+  .calendar-bar .spacer { display: none; }
+  .calendar-layout { flex-direction: column; overflow-y: auto; }
+  .calendar { flex: none; padding: 0 8px; }
+  .weekdays span { padding: 0; text-align: center; }
+  .month-grid { flex: none; border: 0; grid-auto-rows: 50px; }
+  .day { height: 50px; align-items: center; border: 0; border-radius: 12px; padding: 4px 2px; }
+  .day-number { width: 27px; height: 27px; font-size: 14px; }
+  .day-dots { display: flex; gap: 3px; }
+  .day-dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--c); }
+  .day-dots i.done { background: var(--c); }
+  .day-panel { width: auto; overflow: visible; border-left: 0; margin-top: 10px; padding-bottom: 40px; }
+  .choice { padding: 12px 10px; }
+  .note { font-size: 16px; }
+  .journal { padding: 18px 16px 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}

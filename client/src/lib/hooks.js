@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { subscribe } from './live.js';
+import { todayKey } from './days.js';
+
+const CHANGES = ['plans', 'plan', 'entries'];
+/** Po odzyskaniu połączenia (np. wybudzenie laptopa) mogły nas ominąć zmiany. */
+const isStale = (msg) => CHANGES.includes(msg.type) || (msg.type === 'status' && msg.connected);
 
 export function usePlans() {
   const [plans, setPlans] = useState([]);
@@ -9,6 +14,8 @@ export function usePlans() {
   const reload = useCallback(async () => {
     try {
       setPlans(await api.listPlans());
+    } catch {
+      /* brak połączenia sygnalizuje osobny pasek */
     } finally {
       setLoading(false);
     }
@@ -17,11 +24,50 @@ export function usePlans() {
   useEffect(() => {
     reload();
     return subscribe((msg) => {
-      if (msg.type === 'plans' || msg.type === 'plan') reload();
+      if (isStale(msg)) reload();
     });
   }, [reload]);
 
   return { plans, loading, reload };
+}
+
+/** Wpisy kalendarza z zakresu dni i/lub jednego projektu, odświeżane na żywo. */
+export function useEntries({ from = '', to = '', plan = '' }) {
+  const [data, setData] = useState({ entries: [], activity: [] });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let latest = 0;
+    const reload = async () => {
+      const ticket = ++latest;
+      try {
+        const next = await api.listEntries({ from, to, plan });
+        if (ticket !== latest) return; // starsza odpowiedź albo zmieniony zakres
+        setData(next);
+        setLoading(false);
+      } catch {
+        /* brak połączenia sygnalizuje osobny pasek */
+      }
+    };
+    reload();
+    const unsubscribe = subscribe((msg) => isStale(msg) && reload());
+    return () => {
+      latest = -1;
+      unsubscribe();
+    };
+  }, [from, to, plan]);
+
+  return { ...data, loading };
+}
+
+/** Dzisiejszy dzień; zmienia się sam, gdy karta zostaje otwarta przez północ. */
+export function useToday() {
+  const [today, setToday] = useState(todayKey);
+  useEffect(() => {
+    const timer = setInterval(() => setToday(todayKey()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return today;
 }
 
 export function usePlan(planId) {

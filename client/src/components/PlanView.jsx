@@ -2,13 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { ReactFlowProvider } from '@xyflow/react';
 import GraphCanvas from './GraphCanvas.jsx';
+import Journal from './Journal.jsx';
 import ListView from './ListView.jsx';
 import TaskDetails from './TaskDetails.jsx';
 import { Icon, ProgressRing } from './ui.jsx';
+import { NODE_HEIGHT } from '../../../shared/layout.js';
 import { api } from '../lib/api.js';
 import { usePlan, useLocalSetting, useMediaQuery } from '../lib/hooks.js';
 
-export default function PlanView({ me, onOpenMenu, tv, setTv, onError, error }) {
+export default function PlanView({ me, onOpenMenu, tv, setTv, onError, entryActions }) {
   const { planId } = useParams();
   const [params, setParams] = useSearchParams();
   const { plan, setPlan, loading, error: loadError } = usePlan(planId);
@@ -81,6 +83,13 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, error }) 
     },
     [call, planId]
   );
+  /** Zadanie z listy nie ma miejsca wskazanego myszą – trafia pod istniejący graf. */
+  const addListTask = (title) => {
+    const nodes = plan.nodes;
+    const x = nodes.length ? Math.min(...nodes.map((n) => n.x)) : 40;
+    const y = nodes.length ? Math.max(...nodes.map((n) => n.y)) + NODE_HEIGHT + 56 : 40;
+    return call(() => api.createNode(planId, { title, x, y }));
+  };
   const updateTask = useCallback((nodeId, patch) => call(() => api.updateNode(nodeId, patch)), [call]);
   const deleteTask = useCallback(
     async (nodeId) => {
@@ -94,7 +103,7 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, error }) 
   if (loadError) {
     return (
       <div className="plans-page">
-        <p className="empty-note">Nie udało się wczytać planu: {loadError}</p>
+        <p className="empty-note">Nie udało się wczytać projektu: {loadError}</p>
       </div>
     );
   }
@@ -152,7 +161,9 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, error }) 
         ) : (
           <>
             <div className="topbar-title" style={{ flex: 1 }}>
-              <h1>{plan.name}</h1>
+              <h1>
+                <span className="dot" style={{ '--c': plan.color }} /> {plan.name}
+              </h1>
               <div className="sub">
                 {s.done}/{s.nodeCount} zadań · {s.available + s.in_progress} do wzięcia
                 {plan.archived ? ' · w archiwum' : ''}
@@ -173,6 +184,9 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, error }) 
                 </button>
                 <button className={chosenView === 'list' ? 'on' : ''} onClick={() => setView('list')}>
                   <Icon name="list" size={13} /> {isPhone ? '' : 'Lista'}
+                </button>
+                <button className={chosenView === 'journal' ? 'on' : ''} onClick={() => setView('journal')}>
+                  <Icon name="journal" size={13} /> {isPhone ? '' : 'Dziennik'}
                 </button>
               </div>
             )}
@@ -197,15 +211,10 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, error }) 
 
       <div className="content">
         <div className="canvas-wrap">
-          {error && (
-            <div className="banner err">
-              <Icon name="info" size={15} /> {error}
-            </div>
-          )}
-          {!error && s.complete && !plan.archived && !editing && (
+          {s.complete && !plan.archived && !editing && (
             <div className="banner ok">
               <Icon name="checkCircle" size={16} />
-              Cały plan ukończony.
+              Cały projekt ukończony.
               <button
                 className="btn small"
                 onClick={() => call(() => api.updatePlan(plan.id, { archived: true }))}
@@ -239,9 +248,12 @@ export default function PlanView({ me, onOpenMenu, tv, setTv, onError, error }) 
                 showMiniMap={!isPhone && plan.nodes.length > 6}
               />
             </ReactFlowProvider>
+          ) : effectiveView === 'journal' ? (
+            <Journal plan={plan} entryActions={entryActions} />
           ) : (
             <ListView
               plan={plan}
+              onAddTask={addListTask}
               me={me}
               onChangeCount={changeCount}
               onAssign={assign}
